@@ -1,0 +1,527 @@
+;TANISHA'S PART STARTS
+INCLUDE c:\Users\javer\.vscode\extensions\istareatscreens.masm-runner-1.0.0\native\irvine\Irvine32.inc
+
+.data
+; 3x3 Determinant & Inverse Calculator
+; MASM x86 (32-bit) + Irvine32
+
+bannerMsg BYTE 13,10,"========================================================",13,10
+          BYTE "       3x3 DETERMINANT & INVERSE CALCULATOR",13,10
+          BYTE "========================================================",13,10,0
+entryMenuMsg BYTE 13,10,"1. Enter Matrix",13,10                                             
+             BYTE "2. Exit",13,10,"Enter choice: ",0
+menuMsg BYTE 13,10,"============== MATRIX OPERATIONS ==============",13,10
+        BYTE "1. Calculate Determinant",13,10
+        BYTE "2. Calculate Inverse",13,10
+        BYTE "3. Re-enter Matrix",13,10
+        BYTE "4. Exit",13,10,"Enter choice: ",0
+entryChoiceErr BYTE 13,10,"Invalid choice. Select 1 or 2.",13,10,0
+inputMsg BYTE 13,10,"Enter the 3x3 integer matrix:",13,10,0
+promptMsg BYTE "Enter a",0
+colonMsg BYTE ": ",0
+invalidMsg BYTE "Invalid input. Enter a signed 32-bit integer. ",0
+choiceErr BYTE 13,10,"Invalid choice. Select 1 to 4.",13,10,0
+matrixMsg BYTE 13,10,"Matrix A:",13,10,0
+inverseMsg BYTE 13,10,"Inverse matrix A^-1:",13,10,0
+singularMsg BYTE 13,10,"Determinant is zero. Inverse does not exist.",13,10,0
+detStepsMsg BYTE 13,10,"========== DETERMINANT CALCULATION STEPS ==========",13,10,0
+formulaDetMsg BYTE "FORMULA: Det(A) = a11(C11) + a12(C12) + a13(C13)",13,10,0
+cofMsg BYTE 13,10,"STEP 1: Calculate cofactors.",13,10
+BYTE "Cofactor matrix C:",13,10,0
+expandMsg BYTE 13,10,"STEP 2: Expand along the first row:",13,10
+          BYTE "Det(A) = (",0
+timesMsg BYTE " * ",0
+closePlusMsg BYTE ") + (",0
+closeEqualsMsg BYTE ") = ",0
+inverseStepsMsg BYTE 13,10,"========== INVERSE CALCULATION STEPS ==========",13,10,0
+formulaInvMsg BYTE "FORMULA: A^-1 = (1 / Det(A)) * adj(A)",13,10,0
+adjMsg BYTE 13,10,"STEP 2: Transpose the cofactor matrix to get adj(A):",13,10,0
+divideMsg BYTE 13,10,"STEP 3: Divide every adj(A) element by determinant: ",0
+
+A REAL8 9 DUP(?)
+Cof REAL8 9 DUP(?)
+Adj REAL8 9 DUP(?)
+Inv REAL8 9 DUP(?)
+DisplayArray DWORD ?
+Det REAL8 ?
+InputInt SDWORD ?
+PrintTemp REAL8 ?
+
+CofRow DWORD ?
+CofCol DWORD ?
+RemR1 DWORD ?
+RemR2 DWORD ?
+RemC1 DWORD ?
+RemC2 DWORD ?
+ScanIndex DWORD ?
+FoundCount DWORD ?
+RowIndex DWORD ?
+ColIndex DWORD ?
+
+.code
+
+; Display ST(0), then remove it from the FPU stack. 
+PrintFloat PROC
+    pushad
+    fistp PrintTemp
+    mov eax, DWORD PTR PrintTemp
+    call WriteInt
+    popad
+    ret
+PrintFloat ENDP
+
+main PROC
+
+    mov edx, OFFSET bannerMsg
+    call WriteString
+
+EntryMenu:
+    mov edx, OFFSET entryMenuMsg
+    call WriteString
+    call ReadInt
+    jo BadEntryChoice
+    cmp eax, 1
+    je EnterInitialMatrix
+    cmp eax, 2
+    je Finish
+    jmp BadEntryChoice
+
+BadEntryChoice:
+    mov edx, OFFSET entryChoiceErr
+    call WriteString
+    jmp EntryMenu
+
+EnterInitialMatrix:
+    call ReadMatrix
+    call ShowMatrix
+
+MenuLoop:
+    mov edx, OFFSET menuMsg
+    call WriteString
+    call ReadInt
+    jo BadChoice
+    cmp eax, 1
+    je DoDet
+    cmp eax, 2
+    je DoInverse
+    cmp eax, 3
+    je DoReenter
+    cmp eax, 4
+    je Finish
+
+BadChoice:
+    mov edx, OFFSET choiceErr
+    call WriteString
+    jmp MenuLoop
+
+DoDet:
+    call BuildCofactors
+    call ShowDetSteps
+    jmp MenuLoop
+
+DoInverse:
+    ; Always calculate and display determinant before attempting inverse.
+    call BuildCofactors
+    call ShowDetSteps
+
+    fld Det
+    ftst
+    fnstsw ax
+    fstp st(0)
+    sahf
+    je Singular
+
+    call BuildInverse
+    mov edx, OFFSET inverseStepsMsg
+    call WriteString
+    mov edx, OFFSET formulaInvMsg
+    call WriteString
+    mov edx, OFFSET adjMsg
+    call WriteString
+    mov eax, OFFSET Adj
+    mov DisplayArray, eax
+    call Print3x3
+    mov edx, OFFSET divideMsg
+    call WriteString
+    fld Det
+    call PrintFloat
+    call Crlf
+    mov edx, OFFSET inverseMsg
+    call WriteString
+    mov eax, OFFSET Inv
+    mov DisplayArray, eax
+    call Print3x3
+    jmp MenuLoop
+
+Singular:
+    mov edx, OFFSET singularMsg
+    call WriteString
+    jmp MenuLoop
+
+DoReenter:
+    call ReadMatrix
+    call ShowMatrix
+    jmp MenuLoop
+
+Finish:
+    exit
+main ENDP
+;TANISHA'S PART ENDS
+;KHALID'S PART1 START
+; ReadInt accepts complete signed integers; JO flags invalid/overflow input.
+ReadMatrix PROC
+    mov edx, OFFSET inputMsg
+    call WriteString
+    mov RowIndex, 0
+
+ReadRow:
+    cmp RowIndex, 3
+    jae ReadDone
+    mov ColIndex, 0
+
+ReadCol:
+    cmp ColIndex, 3
+    jae NextReadRow
+
+    mov edx, OFFSET promptMsg
+    call WriteString
+    mov eax, RowIndex
+    inc eax
+    add al, '0'
+    call WriteChar
+    mov eax, ColIndex
+    inc eax
+    add al, '0'
+    call WriteChar
+    mov edx, OFFSET colonMsg
+    call WriteString
+
+    call ReadInt
+    jo BadInteger
+    mov InputInt, eax
+    fild InputInt
+
+    mov eax, RowIndex
+    imul eax, 24
+    mov ecx, ColIndex
+    imul ecx, 8
+    add eax, ecx
+    fstp REAL8 PTR [A + eax]
+
+    inc ColIndex
+    jmp ReadCol
+
+BadInteger:
+    mov edx, OFFSET invalidMsg
+    call WriteString
+    call Crlf
+    jmp ReadCol
+
+NextReadRow:
+    inc RowIndex
+    jmp ReadRow
+
+ReadDone:
+    ret
+ReadMatrix ENDP
+
+ShowMatrix PROC
+    mov edx, OFFSET matrixMsg
+    call WriteString
+    mov RowIndex, 0
+ShowRow:
+    cmp RowIndex, 3
+    jae ShowDone
+    mov ColIndex, 0
+ShowCol:
+    cmp ColIndex, 3
+    jae ShowNextRow
+    mov eax, RowIndex
+    imul eax, 24
+    mov ecx, ColIndex
+    imul ecx, 8
+    add eax, ecx
+    fld REAL8 PTR [A + eax]
+    call PrintFloat
+    mov al, 9
+    call WriteChar
+    inc ColIndex
+    jmp ShowCol
+ShowNextRow:
+    call Crlf
+    inc RowIndex
+    jmp ShowRow
+ShowDone:
+    ret
+ShowMatrix ENDP
+;KHALID'S PART1 END
+;JAWAIRIA PART STARTS
+; Return the 2x2 determinant of the selected minor in ST(0).
+Det2x2 PROC
+    mov eax, RemR1
+    imul eax, 24
+    mov ecx, RemC1
+    imul ecx, 8
+    add eax, ecx
+    fld REAL8 PTR [A + eax]
+
+    mov eax, RemR2
+    imul eax, 24
+    mov ecx, RemC2
+    imul ecx, 8
+    add eax, ecx
+    fmul REAL8 PTR [A + eax]
+
+    mov eax, RemR1
+    imul eax, 24
+    mov ecx, RemC2
+    imul ecx, 8
+    add eax, ecx
+    fld REAL8 PTR [A + eax]
+
+    mov eax, RemR2
+    imul eax, 24
+    mov ecx, RemC1
+    imul ecx, 8
+    add eax, ecx
+    fmul REAL8 PTR [A + eax]
+
+    fsubp st(1), st(0)
+    ret
+Det2x2 ENDP
+
+; ESI=row, EDI=column. Return signed cofactor in ST(0).
+CalcCofactor PROC
+    pushad
+    mov CofRow, esi
+    mov CofCol, edi
+
+    mov FoundCount, 0
+    mov ScanIndex, 0
+FindRows:
+    cmp ScanIndex, 3
+    jae RowsFound
+    mov eax, ScanIndex
+    cmp eax, CofRow
+    je SkipRow
+    cmp FoundCount, 0
+    jne SaveSecondRow
+    mov RemR1, eax
+    inc FoundCount
+    jmp SkipRow
+SaveSecondRow:
+    mov RemR2, eax
+SkipRow:
+    inc ScanIndex
+    jmp FindRows
+
+RowsFound:
+    mov FoundCount, 0
+    mov ScanIndex, 0
+FindCols:
+    cmp ScanIndex, 3
+    jae ColsFound
+    mov eax, ScanIndex
+    cmp eax, CofCol
+    je SkipCol
+    cmp FoundCount, 0
+    jne SaveSecondCol
+    mov RemC1, eax
+    inc FoundCount
+    jmp SkipCol
+SaveSecondCol:
+    mov RemC2, eax
+SkipCol:
+    inc ScanIndex
+    jmp FindCols
+
+ColsFound:
+    call Det2x2
+    mov eax, CofRow
+    add eax, CofCol
+    test eax, 1
+    jz CofSignDone
+    fchs
+CofSignDone:
+    popad
+    ret
+CalcCofactor ENDP
+;JAWAIRIA PART ENDS
+;AREEBA PART STARTS
+; Calculate all cofactors and expand determinant along row 1.
+BuildCofactors PROC
+    mov esi, 0
+CofRowLoop:
+    cmp esi, 3
+    jae CofDone
+    mov edi, 0
+CofColLoop:
+    cmp edi, 3
+    jae CofNextRow
+    call CalcCofactor
+    mov eax, esi
+    imul eax, 24
+    mov ecx, edi
+    imul ecx, 8
+    add eax, ecx
+    fstp REAL8 PTR [Cof + eax]
+    inc edi
+    jmp CofColLoop
+CofNextRow:
+    inc esi
+    jmp CofRowLoop
+
+CofDone:
+    fld REAL8 PTR [A]
+    fmul REAL8 PTR [Cof]
+    fld REAL8 PTR [A + 8]
+    fmul REAL8 PTR [Cof + 8]
+    faddp st(1), st(0)
+    fld REAL8 PTR [A + 16]
+    fmul REAL8 PTR [Cof + 16]
+    faddp st(1), st(0)
+    fstp Det
+    ret
+BuildCofactors ENDP
+
+; Show cofactor matrix and numeric first-row determinant expansion.
+ShowDetSteps PROC
+    mov edx, OFFSET detStepsMsg
+    call WriteString
+    mov edx, OFFSET formulaDetMsg
+    call WriteString
+    mov edx, OFFSET cofMsg
+    call WriteString
+    mov eax, OFFSET Cof
+    mov DisplayArray, eax
+    call Print3x3
+
+    mov edx, OFFSET expandMsg
+    call WriteString
+    fld REAL8 PTR [A]
+    call PrintFloat
+    mov edx, OFFSET timesMsg
+    call WriteString
+    fld REAL8 PTR [Cof]
+    call PrintFloat
+    mov edx, OFFSET closePlusMsg
+    call WriteString
+
+    fld REAL8 PTR [A + 8]
+    call PrintFloat
+    mov edx, OFFSET timesMsg
+    call WriteString
+    fld REAL8 PTR [Cof + 8]
+    call PrintFloat
+    mov edx, OFFSET closePlusMsg
+    call WriteString
+
+    fld REAL8 PTR [A + 16]
+    call PrintFloat
+    mov edx, OFFSET timesMsg
+    call WriteString
+    fld REAL8 PTR [Cof + 16]
+    call PrintFloat
+    mov edx, OFFSET closeEqualsMsg
+    call WriteString
+    fld Det
+    call PrintFloat
+    call Crlf
+    ret
+ShowDetSteps ENDP
+;AREEBA PART ENDS
+;KHALID'S PART2 START
+; Print any 3x3 REAL8 matrix whose address is in DisplayArray.
+Print3x3 PROC
+    mov RowIndex, 0
+P3Row:
+    cmp RowIndex, 3
+    jae P3Done
+    mov ColIndex, 0
+P3Col:
+    cmp ColIndex, 3
+    jae P3NextRow
+    mov eax, RowIndex
+    imul eax, 24
+    mov ecx, ColIndex
+    imul ecx, 8
+    add eax, ecx
+    mov edx, DisplayArray
+    fld REAL8 PTR [edx + eax]
+    call PrintFloat
+    mov al, 9
+    call WriteChar
+    inc ColIndex
+    jmp P3Col
+P3NextRow:
+    call Crlf
+    inc RowIndex
+    jmp P3Row
+P3Done:
+    ret
+Print3x3 ENDP
+;KHALID'S PART2 ENDS
+;HASSAN'S PART STARTS
+; A inverse = transpose(cofactor matrix) / determinant.
+BuildInverse PROC
+    ; First create adj(A) by transposing the cofactor matrix.
+    mov esi, 0
+AdjRowLoop:
+    cmp esi, 3
+    jae AdjDone
+    mov edi, 0
+AdjColLoop:
+    cmp edi, 3
+    jae AdjNextRow
+
+    mov eax, edi
+    imul eax, 24
+    mov ecx, esi
+    imul ecx, 8
+    add eax, ecx
+    fld REAL8 PTR [Cof + eax]
+
+    mov eax, esi
+    imul eax, 24
+    mov ecx, edi
+    imul ecx, 8
+    add eax, ecx
+    fstp REAL8 PTR [Adj + eax]
+
+    inc edi
+    jmp AdjColLoop
+AdjNextRow:
+    inc esi
+    jmp AdjRowLoop
+
+AdjDone:
+    ; Then divide each adjugate element by determinant.
+    mov esi, 0
+InvRowLoop:
+    cmp esi, 3
+    jae InvDone
+    mov edi, 0
+InvColLoop:
+    cmp edi, 3
+    jae InvNextRow
+
+    mov eax, esi
+    imul eax, 24
+    mov ecx, edi
+    imul ecx, 8
+    add eax, ecx
+    fld REAL8 PTR [Adj + eax]
+    fdiv REAL8 PTR [Det]
+    fstp REAL8 PTR [Inv + eax]
+
+    inc edi
+    jmp InvColLoop
+InvNextRow:
+    inc esi
+    jmp InvRowLoop
+InvDone:
+    ret
+BuildInverse ENDP
+
+END main
+;HASAAN'S PART END
